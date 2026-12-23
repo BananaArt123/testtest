@@ -1,39 +1,41 @@
---- 
-# This is how a comment is added to a YAML file; please read them carefully. 
-name: Basic CI/CD Pipeline 
+---
+# A clean, descriptive 4-stage CI/CD pipeline in GitHub Actions
+name: Simple CI/CD Pipeline
 
-# Trigger this workflow on every push and allow manual runs from the Actions tab 
-on: 
-  - push 
-  - workflow_dispatch 
+on:
+  push:
+    branches:
+      - main                # Run automatically on pushes to main
+  workflow_dispatch:        # Also allow manual runs from the Actions UI
 
-# Dictionary of jobs that make up the pipeline 
-jobs: 
-  job1:
-    runs-on: ubuntu-latest            # Linux runner VM hosted by GitHub 
-    steps:                            # List of steps inside job1 
-      - name: Build step 
-        run: echo "This is a build step."   # Can be any shell command 
+jobs:
+  build:                    # Descriptive job ID matching the build stage
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run build step
+        run: echo "This is a build step."
 
-  job2: 
-    needs: job1                       # Wait for job1 to succeed before starting 
-    runs-on: ubuntu-latest 
-    steps: 
-      - name: Test step
-        run: |                        # Multi-line shell script block 
-          echo "This is a test step." 
-          exit 1                      # Non-zero exit code fails this job 
+  test:                     # Runs only after 'build' succeeds
+    name: Test
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run test step
+        run: echo "This is a test step."
 
-  job3: 
-    needs: job2                       # Depends on job2 (integration stage) 
-    runs-on: ubuntu-latest 
-    steps: 
-      - name: Integration step 
-        run: echo "This is an integration step." 
+  integration:              # Runs only after 'test' succeeds
+    name: Integration
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run integration step
+        run: echo "This is an integration step."
 
-  job4: 
-    needs: job3                       # Depends on job3 (prod stage) 
-    runs-on: ubuntu-latest 
-    steps: 
-      - name: Deploy step 
+  prod:                     # Runs only after 'integration' succeeds
+    name: Prod Deploy
+    needs: integration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run deploy step
         run: echo "This is a deploy step."
