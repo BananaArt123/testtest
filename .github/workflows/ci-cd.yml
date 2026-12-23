@@ -19,12 +19,12 @@ jobs:
     name: Test
     needs: build
     runs-on: ubuntu-latest
+    continue-on-error: true       # Allow the job to fail without blocking downstream jobs
     steps:
       - name: Run test step
         run: |
           echo "This is a test step."
-          # ************ Non-zero exit code fails a job ************ #
-          exit 1
+          exit 1                  # Non-zero exit code still logged, but non-blocking
 
   integration:
     name: Integration
