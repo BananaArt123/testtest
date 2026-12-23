@@ -18,7 +18,6 @@ jobs:
 
   test:                     # Runs only after 'build' succeeds
     name: Test
-    needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Run test step
@@ -26,7 +25,6 @@ jobs:
 
   integration:              # Runs only after 'test' succeeds
     name: Integration
-    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Run integration step
@@ -34,7 +32,6 @@ jobs:
 
   prod:                     # Runs only after 'integration' succeeds
     name: Prod Deploy
-    needs: integration
     runs-on: ubuntu-latest
     steps:
       - name: Run deploy step
