@@ -1,21 +1,72 @@
 ---
-name: Simple CI/CD Pipeline
+name: Conditional CI/CD Pipeline
 
 on:
   push:
     branches:
       - main
+      - 'feature/**'          # Allow feature branches to trigger CI, too
   workflow_dispatch:
 
 jobs:
+  # ------------------------------------------------------------------
+  # Rule Evaluation Job: Detects file changes & file existence
+  # ------------------------------------------------------------------
+  check-conditions:
+    name: Check Pipeline Conditions
+    runs-on: ubuntu-latest
+    outputs:
+      dockerfile_changed: ${{ steps.filter.outputs.dockerfile }}
+      dockerfile_exists: ${{ steps.exists.outputs.has_dockerfile }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # Full commit history so path diff works reliably on push
+
+      # Pattern 2: Per-job file change detection (equivalent to rules:changes)
+      - name: Check if Dockerfile changed
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            dockerfile:
+              - 'Dockerfile'
+              - '**/Dockerfile*'
+
+      # Pattern 3: File existence check using hashFiles() (equivalent to rules:exists)
+      - name: Check if Dockerfile exists in repository
+        id: exists
+        run: |
+          if [ "${{ hashFiles('Dockerfile') != '' }}" = "true" ]; then
+            echo "has_dockerfile=true" >> "$GITHUB_OUTPUT"
+            echo "Dockerfile found in repository."
+          else
+            echo "has_dockerfile=false" >> "$GITHUB_OUTPUT"
+            echo "No Dockerfile present in repository."
+          fi
+
+  # ------------------------------------------------------------------
+  # Pattern 1 (Rule: if): Runs only on main branch pushes (or manual dispatch)
+  # ------------------------------------------------------------------
   build:
-    name: Build
+    name: Build (Main Branch Rule)
+    needs: check-conditions
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Run build and generate mock scan output
         run: |
-          echo "This is a build step."
+          echo "Running build on branch: ${{ github.ref_name }}"
           echo '{"vulnerability":"SQL Injection"}' > output.json
+
+      # Step-level Pattern 3 (hashFiles): runs ONLY when Dockerfile exists
+      - name: Validate Dockerfile presence (exists rule)
+        if: ${{ hashFiles('Dockerfile') != '' }}
+        run: echo "Dockerfile exists! Ready for container lint/scan (e.g., Hadolint/Trivy)."
 
       - name: Save scan results as workflow artifact
         uses: actions/upload-artifact@v4
@@ -24,30 +75,51 @@ jobs:
           path: output.json
           retention-days: 7
 
-  test:
-    name: Test
-    needs: build
+  # ------------------------------------------------------------------
+  # Pattern 2 (Rule: changes): Runs ONLY when Dockerfile was modified
+  # ------------------------------------------------------------------
+  docker-build:
+    name: Docker Build (Dockerfile Changed Rule)
+    needs: check-conditions
+    if: needs.check-conditions.outputs.dockerfile_changed == 'true'
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
-      - name: Run test step
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Simulate Docker image build
         run: |
-          echo "This is a test step."
-          exit 1
+          echo "Dockerfile changed! Building container image..."
+          cat Dockerfile
 
-  integration:
-    name: Integration
-    needs: test
+  # ------------------------------------------------------------------
+  # Pattern 3 (Rule: exists): Runs whenever Dockerfile exists in repo
+  # ------------------------------------------------------------------
+  docker-scan:
+    name: Container Policy Scan (Dockerfile Exists Rule)
+    needs: check-conditions
+    if: needs.check-conditions.outputs.dockerfile_exists == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Run integration step
-        run: echo "This is an integration step."
+      - name: Simulate Dockerfile security check
+        run: echo "Dockerfile exists in repo — running container security policy checks."
 
+  # ------------------------------------------------------------------
+  # Downstream CD Gate (runs on main after build completes)
+  # ------------------------------------------------------------------
   prod:
     name: Prod Deploy
-    needs: integration
+    needs: [build, docker-build, docker-scan]
+    # Allow prod to run on main even when conditional docker jobs were skipped
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      needs.build.result == 'success' &&
+      (needs.docker-build.result == 'success' || needs.docker-build.result == 'skipped') &&
+      (needs.docker-scan.result == 'success' || needs.docker-scan.result == 'skipped')
     runs-on: ubuntu-latest
-    environment: production       # Enforces manual human approval before running
+    environment: production
     steps:
       - name: Run deploy step
-        run: echo "This is a deploy step."
+        run: echo "This is a deploy step on main."
