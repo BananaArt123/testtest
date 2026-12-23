@@ -16,14 +16,13 @@ jobs:
         run: |
           echo "This is a build step."
           echo '{"vulnerability":"SQL Injection"}' > output.json
-          cat output.json
 
       - name: Save scan results as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: scan-results         # Downloadable artifact name in Actions UI
-          path: output.json          # File path to preserve
-          retention-days: 7          # Auto-expire artifact after 7 days
+          name: scan-results
+          path: output.json
+          retention-days: 7
 
   test:
     name: Test
@@ -48,6 +47,7 @@ jobs:
     name: Prod Deploy
     needs: integration
     runs-on: ubuntu-latest
+    environment: production       # Enforces manual human approval before running
     steps:
       - name: Run deploy step
         run: echo "This is a deploy step."
